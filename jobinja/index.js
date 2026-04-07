@@ -2,6 +2,7 @@ import * as puppeteer from 'puppeteer';
 import { SingleBar, Presets } from 'cli-progress';
 import { connectDB } from './config/db.config.js';
 import { BROWSER_CONFIG } from './config/browser.config.js';
+import { Job } from './schema/job.schema.js';
 
 const scrapeJobs = async (page, url) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -29,6 +30,7 @@ const scrapeJobs = async (page, url) => {
         })
     );
 };
+
 const main = async (BASE_URL, pagesCount = 3) => {
     console.log(`\n🕐 Started at: ${new Date().toLocaleString()}`);
 
@@ -42,11 +44,37 @@ const main = async (BASE_URL, pagesCount = 3) => {
             const url = i === 1 ? BASE_URL : `${BASE_URL}?page=${i}`;
             const jobs = await scrapeJobs(page, url);
             results.push(...jobs);
-            console.log(`✅ Page scraped: ${url} (${jobs.length} jobs)`);
         }
 
-        console.log(`\nTotal: ${results.length} jobs`);
-        console.log(results);
+        const bar = new SingleBar(
+            {
+                format: 'Saving |{bar}| {value}/{total} | {job}',
+                barCompleteChar: '█',
+                barIncompleteChar: '░',
+                hideCursor: true,
+            },
+            Presets.shades_classic
+        );
+
+        bar.start(results.length, 0, { job: '' });
+
+        const ops = results.map((job) => {
+            bar.increment(1, { job: job.title?.slice(0, 40) ?? '' });
+            return {
+                updateOne: {
+                    filter: { url: job.url },
+                    update: { $set: job },
+                    upsert: true,
+                },
+            };
+        });
+
+        bar.stop();
+
+        const result = await Job.bulkWrite(ops);
+        console.log(
+            `✅ Upserted: ${result.upsertedCount} | Modified: ${result.modifiedCount}`
+        );
     } catch (err) {
         console.error('❌ Error during scrape:', err.message);
     } finally {
@@ -56,7 +84,7 @@ const main = async (BASE_URL, pagesCount = 3) => {
 
 const start = async () => {
     await connectDB();
-    await main('https://jobinja.ir/jobs',3);
+    await main('https://jobinja.ir/jobs', 3);
 };
 
 start();
