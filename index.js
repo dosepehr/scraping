@@ -1,4 +1,5 @@
 import * as puppeteer from 'puppeteer';
+import { SingleBar, Presets } from 'cli-progress';
 
 const BROWSER_CONFIG = {
     executablePath:
@@ -71,13 +72,28 @@ async function main(BASE_URL) {
 
     const list = await scrapeList(page, BASE_URL);
 
+    const bar = new SingleBar(
+        {
+            format: 'Scraping |{bar}| {value}/{total} | {course}',
+            barCompleteChar: '█',
+            barIncompleteChar: '░',
+            hideCursor: true,
+        },
+        Presets.shades_classic
+    );
+
+    bar.start(list.length, 0, { course: '' });
+
     for (const course of list) {
         if (course.url) {
             const detail = await scrapeDetail(page, course.url, BASE_URL);
             Object.assign(course, detail);
-            console.log(course);
         }
+        bar.increment(1, { course: course.title?.slice(0, 40) ?? '' });
     }
+
+    bar.stop();
+    console.log('\nDone!');
 
     await browser.close();
 }
