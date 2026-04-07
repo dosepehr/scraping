@@ -1,0 +1,17 @@
+export const courseSchema = new mongoose.Schema(
+    {
+        title: String,
+        url: String,
+        discount: Number,
+        instructor: String,
+        duration: Number,
+        price: String,
+        videoCount: String,
+        level: String,
+        status: String,
+        lastUpdated: String,
+    },
+    { timestamps: true }
+);
+
+export const Course = mongoose.model('Course', courseSchema);

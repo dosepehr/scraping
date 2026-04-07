@@ -1,12 +1,9 @@
 import * as puppeteer from 'puppeteer';
 import { SingleBar, Presets } from 'cli-progress';
-
-const BROWSER_CONFIG = {
-    executablePath:
-        '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-    headless: false,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-};
+import mongoose from 'mongoose';
+import { Course } from './schema/course.schema';
+import { connectDB } from './config/db.config';
+import { BROWSER_CONFIG } from './config/browser.config';
 
 async function scrapeList(page, BASE_URL) {
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
@@ -67,35 +64,46 @@ async function scrapeDetail(page, url, BASE_URL) {
 }
 
 async function main(BASE_URL) {
+    await connectDB();
+
     const browser = await puppeteer.launch(BROWSER_CONFIG);
     const page = await browser.newPage();
 
-    const list = await scrapeList(page, BASE_URL);
+    try {
+        const list = await scrapeList(page, BASE_URL);
 
-    const bar = new SingleBar(
-        {
-            format: 'Scraping |{bar}| {value}/{total} | {course}',
-            barCompleteChar: '█',
-            barIncompleteChar: '░',
-            hideCursor: true,
-        },
-        Presets.shades_classic
-    );
+        const bar = new SingleBar(
+            {
+                format: 'Scraping |{bar}| {value}/{total} | {course}',
+                barCompleteChar: '█',
+                barIncompleteChar: '░',
+                hideCursor: true,
+            },
+            Presets.shades_classic
+        );
 
-    bar.start(list.length, 0, { course: '' });
+        bar.start(list.length, 0, { course: '' });
 
-    for (const course of list) {
-        if (course.url) {
-            const detail = await scrapeDetail(page, course.url, BASE_URL);
-            Object.assign(course, detail);
+        for (const course of list) {
+            if (course.url) {
+                const detail = await scrapeDetail(page, course.url, BASE_URL);
+                Object.assign(course, detail);
+            }
+
+            bar.increment(1, {
+                course: course.title?.slice(0, 40) ?? '',
+            });
         }
-        bar.increment(1, { course: course.title?.slice(0, 40) ?? '' });
+
+        bar.stop();
+
+        await Course.insertMany(list);
+
+        console.log(`✅ ${list.length} courses saved to MongoDB`);
+    } finally {
+        await browser.close();
+        await mongoose.disconnect();
     }
-
-    bar.stop();
-    console.log('\nDone!');
-
-    await browser.close();
 }
 
 main('https://toplearn.com');
