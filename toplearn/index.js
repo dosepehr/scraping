@@ -1,6 +1,7 @@
 import * as puppeteer from 'puppeteer';
 import { SingleBar, Presets } from 'cli-progress';
 import mongoose from 'mongoose';
+import schedule from 'node-schedule';
 import { connectDB } from './config/db.config.js';
 import { BROWSER_CONFIG } from './config/browser.config.js';
 import { Course } from './schema/course.schema.js';
@@ -64,7 +65,7 @@ async function scrapeDetail(page, url, BASE_URL) {
 }
 
 async function main(BASE_URL) {
-    await connectDB();
+    console.log(`\n🕐 Started at: ${new Date().toLocaleString('fa-IR')}`);
 
     const browser = await puppeteer.launch(BROWSER_CONFIG);
     const page = await browser.newPage();
@@ -90,21 +91,31 @@ async function main(BASE_URL) {
                 Object.assign(course, detail);
             }
 
-            bar.increment(1, {
-                course: course.title?.slice(0, 40) ?? '',
-            });
+            bar.increment(1, { course: course.title?.slice(0, 40) ?? '' });
         }
 
         bar.stop();
 
         await Course.insertMany(list);
-
         console.log(`✅ ${list.length} courses saved to MongoDB`);
+    } catch (err) {
+        console.error('❌ Error during scrape:', err.message);
     } finally {
         await browser.close();
-        await mongoose.disconnect();
     }
 }
 
-main('https://toplearn.com');
+async function start() {
+    await connectDB();
+
+    await main('https://toplearn.com');
+
+    schedule.scheduleJob('0 6,18 * * *', async () => {
+        await main('https://toplearn.com');
+    });
+
+    console.log('\n⏳ Scheduler is running — every 12 hours (06:00 & 18:00)');
+}
+
+start();
 
