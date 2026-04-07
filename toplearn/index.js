@@ -1,9 +1,9 @@
 import * as puppeteer from 'puppeteer';
 import { SingleBar, Presets } from 'cli-progress';
 import mongoose from 'mongoose';
-import { Course } from './schema/course.schema';
-import { connectDB } from './config/db.config';
-import { BROWSER_CONFIG } from './config/browser.config';
+import { connectDB } from './config/db.config.js';
+import { BROWSER_CONFIG } from './config/browser.config.js';
+import { Course } from './schema/course.schema.js';
 
 async function scrapeList(page, BASE_URL) {
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
