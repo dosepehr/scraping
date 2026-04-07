@@ -95,9 +95,18 @@ async function main(BASE_URL) {
         }
 
         bar.stop();
+        const ops = list.map((course) => ({
+            updateOne: {
+                filter: { url: course.url },
+                update: { $set: course },
+                upsert: true,
+            },
+        }));
 
-        await Course.insertMany(list);
-        console.log(`✅ ${list.length} courses saved to MongoDB`);
+        const result = await Course.bulkWrite(ops);
+        console.log(
+            `✅ Upserted: ${result.upsertedCount} | Modified: ${result.modifiedCount}`
+        );
     } catch (err) {
         console.error('❌ Error during scrape:', err.message);
     } finally {
