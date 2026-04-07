@@ -1,10 +1,10 @@
 import * as puppeteer from 'puppeteer';
 import { SingleBar, Presets } from 'cli-progress';
-import mongoose from 'mongoose';
 import schedule from 'node-schedule';
 import { connectDB } from './config/db.config.js';
 import { BROWSER_CONFIG } from './config/browser.config.js';
 import { Course } from './schema/course.schema.js';
+import { saveToExcel } from './utils/saveToExcel.js';
 
 async function scrapeList(page, BASE_URL) {
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
@@ -65,7 +65,7 @@ async function scrapeDetail(page, url, BASE_URL) {
 }
 
 async function main(BASE_URL) {
-    console.log(`\n🕐 Started at: ${new Date().toLocaleString('fa-IR')}`);
+    console.log(`\n🕐 Started at: ${new Date().toLocaleString()}`);
 
     const browser = await puppeteer.launch(BROWSER_CONFIG);
     const page = await browser.newPage();
@@ -95,6 +95,7 @@ async function main(BASE_URL) {
         }
 
         bar.stop();
+        await saveToExcel(list);
         const ops = list.map((course) => ({
             updateOne: {
                 filter: { url: course.url },
