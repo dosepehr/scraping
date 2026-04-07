@@ -1,61 +1,85 @@
 import * as puppeteer from 'puppeteer';
 
-async function main(BASE_URL) {
-    const browser = await puppeteer.launch({
-        executablePath:
-            '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-        headless: false,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+const BROWSER_CONFIG = {
+    executablePath:
+        '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    headless: false,
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+};
 
-    const page = await browser.newPage();
-    await page.goto(BASE_URL, {
-        waitUntil: 'domcontentloaded',
-    });
+async function scrapeList(page, BASE_URL) {
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
 
-    const result = await page.$$eval(
-        '.course-col',
-        (elements) =>
-            elements.map((el) => {
-                const timeToSeconds = (time) => {
-                    const [hours, minutes, seconds] = time
-                        .split(':')
-                        .map(Number);
-                    return hours * 3600 + minutes * 60 + seconds;
-                };
-                const title = el.querySelector('h2 a')?.textContent.trim();
-                const url = el.querySelector('h2 a')?.getAttribute('href');
-                const discount = el
-                    .querySelector('.off-section')
-                    ?.textContent.trim();
-                const instructor = el
-                    .querySelector('.detail .top a')
-                    ?.textContent.trim();
-                const duration = el.querySelector('.time')?.textContent.trim();
-                const price = el.querySelector('.price i')?.textContent.trim();
+    return page.$$eval('.course-col', (elements) =>
+        elements.map((el) => {
+            const timeToSeconds = (time) => {
+                const [hours, minutes, seconds] = time.split(':').map(Number);
+                return hours * 3600 + minutes * 60 + seconds;
+            };
 
-                const formattedPrice =
-                    price == 'رایگانـ' ? '0' : price.replaceAll(',', '');
+            const title = el.querySelector('h2 a')?.textContent.trim();
+            const url = el.querySelector('h2 a')?.getAttribute('href');
+            const discount = el
+                .querySelector('.off-section')
+                ?.textContent.trim();
+            const instructor = el
+                .querySelector('.detail .top a')
+                ?.textContent.trim();
+            const duration = el.querySelector('.time')?.textContent.trim();
+            const price = el.querySelector('.price i')?.textContent.trim();
 
-                const formattedDiscount = discount
+            return {
+                title,
+                url,
+                discount: discount
                     ? parseInt(discount.match(/\d+/)?.[0] || '0')
-                    : 0;
-
-                return {
-                    title,
-                    url,
-                    discount: formattedDiscount,
-                    instructor,
-                    duration: duration
-                        ? timeToSeconds(duration.replace(/[^\d:]/g, ''))
-                        : 0,
-                    price: formattedPrice,
-                };
-            }),
-        BASE_URL
+                    : 0,
+                instructor,
+                duration: duration
+                    ? timeToSeconds(duration.replace(/[^\d:]/g, ''))
+                    : 0,
+                price: price === 'رایگانـ' ? '0' : price?.replaceAll(',', ''),
+            };
+        })
     );
+}
 
-    result.forEach((course) => console.log(course));
+async function scrapeDetail(page, url, BASE_URL) {
+    const fullUrl = new URL(url, BASE_URL).href;
+    await page.goto(fullUrl, { waitUntil: 'domcontentloaded' });
+
+    return page
+        .evaluate(() => {
+            const getSpan = (iconClass) =>
+                document
+                    .querySelector(`li:has(.${iconClass}) span`)
+                    ?.textContent.trim() ?? '';
+
+            return {
+                videoCount: getSpan('zmdi-videocam'),
+                level: getSpan('zmdi-layers'),
+                status: getSpan('zmdi-info'),
+                lastUpdated: getSpan('zmdi-calendar-alt'),
+            };
+        })
+        .catch(() => ({}));
+}
+
+async function main(BASE_URL) {
+    const browser = await puppeteer.launch(BROWSER_CONFIG);
+    const page = await browser.newPage();
+
+    const list = await scrapeList(page, BASE_URL);
+
+    for (const course of list) {
+        if (course.url) {
+            const detail = await scrapeDetail(page, course.url, BASE_URL);
+            Object.assign(course, detail);
+            console.log(course);
+        }
+    }
+
+    await browser.close();
 }
 
 main('https://toplearn.com');
